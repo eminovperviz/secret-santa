@@ -33,24 +33,6 @@
       border: 1px solid rgba(255, 255, 255, 0.12);
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
     }
-    .participant-btn {
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
-    }
-    .participant-btn:hover:not(:disabled) {
-      transform: translateY(-2px);
-      background: rgba(255, 255, 255, 0.11);
-      border-color: rgba(251, 191, 36, 0.55);
-      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
-    }
-    .participant-btn:active:not(:disabled) {
-      transform: scale(0.98);
-    }
-    .participant-btn.drawn-done {
-      opacity: 0.55;
-      border-style: dashed;
-    }
     @keyframes floatSlow {
       0%, 100% { transform: translateY(0px); }
       50% { transform: translateY(-6px); }
@@ -126,10 +108,27 @@
           </div>
 
           <p class="text-sm text-emerald-100/70 mb-5">
-            Siyahıdan öz adını seçərək davam et:
+            İştirakçıların adları göstərilmir. Yalnız öz adını daxil et:
           </p>
 
-          <div id="participantsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+          <form id="participantForm" class="space-y-3">
+            <label for="participantNameInput" class="sr-only">Öz adın</label>
+            <input
+              id="participantNameInput"
+              type="text"
+              autocomplete="off"
+              class="w-full rounded-xl bg-black/25 border border-white/15 px-4 py-3 text-white placeholder:text-emerald-100/40 focus:outline-none focus:border-amber-300/60"
+              placeholder="Öz adın"
+              aria-describedby="participantNameError"
+            />
+            <p id="participantNameError" class="hidden text-sm text-rose-300" role="alert"></p>
+            <button
+              type="submit"
+              class="w-full rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 px-4 py-3 text-sm font-semibold text-white transition-all"
+            >
+              Davam et
+            </button>
+          </form>
 
           <div id="localResetRow" class="mt-5 pt-4 border-t border-white/10 flex items-center justify-between gap-3 hidden">
             <span class="text-xs text-emerald-100/60">Tək cihazda püşk yenidən başlasın?</span>
@@ -151,7 +150,7 @@
           <p class="text-xs uppercase tracking-widest text-amber-300/90 font-semibold mb-1">Xoş gəldin</p>
           <h2 id="selectedNameTitle" class="text-2xl sm:text-3xl font-extrabold text-white mb-2"></h2>
           <p class="text-sm text-emerald-100/75 max-w-sm mx-auto mb-6">
-            Hazırsansa, düyməyə bas və kimin Şaxta Babası olacağını öyrən. Nəticə bu cihazda yadda saxlanılacaq.
+            Hazırsansa, düyməyə bas və kimin Şaxta Babası olacağını öyrən.
           </p>
 
           <!-- Spinning / Shuffling Display -->
@@ -194,7 +193,7 @@
           </div>
 
           <p class="text-xs text-emerald-100/65 max-w-sm mx-auto mb-6">
-            🤫 Bu adı gizli saxla! Səhifəni yeniləsən belə, nəticən burada yadda saxlanılacaq.
+            🤫 Bu adı gizli saxla! Nəticəni yenidən görmək üçün öz adını təkrar daxil et.
           </p>
 
           <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
@@ -258,18 +257,7 @@
         'Pəri'
       ];
 
-      const AVATAR_COLORS = [
-        'from-rose-500 to-red-600',
-        'from-amber-500 to-orange-600',
-        'from-emerald-500 to-teal-600',
-        'from-sky-500 to-blue-600',
-        'from-violet-500 to-purple-600',
-        'from-pink-500 to-rose-600',
-        'from-teal-500 to-cyan-600'
-      ];
-
       const LOCAL_STORAGE_KEY = 'secret_santa_2026_local_state_v1';
-      const SHARED_SAVED_KEY = 'secret_santa_2026_shared_saved_v1';
       const DEFAULT_SEED = 'santa-2026-baku';
 
       let state = {
@@ -278,8 +266,7 @@
         selectedUser: null,
         isDrawing: false,
         isResultHidden: false,
-        localAssignments: {}, // giver -> receiver (only for 'local' mode)
-        sharedSavedDraws: {}  // seed -> { giver: receiver } saved on this device
+        localAssignments: {} // giver -> receiver (only for 'local' mode)
       };
 
       // DOM elements
@@ -288,7 +275,9 @@
       const stepSelect = document.getElementById('stepSelect');
       const stepDraw = document.getElementById('stepDraw');
       const stepResult = document.getElementById('stepResult');
-      const participantsGrid = document.getElementById('participantsGrid');
+      const participantForm = document.getElementById('participantForm');
+      const participantNameInput = document.getElementById('participantNameInput');
+      const participantNameError = document.getElementById('participantNameError');
       const remainingBadge = document.getElementById('remainingBadge');
       const localResetRow = document.getElementById('localResetRow');
       const resetLocalBtn = document.getElementById('resetLocalBtn');
@@ -374,13 +363,6 @@
               state.localAssignments = parsed;
             }
           }
-          const savedSharedRaw = localStorage.getItem(SHARED_SAVED_KEY);
-          if (savedSharedRaw) {
-            const parsedShared = JSON.parse(savedSharedRaw);
-            if (parsedShared && typeof parsedShared === 'object') {
-              state.sharedSavedDraws = parsedShared;
-            }
-          }
         } catch (e) {
           // Ignore storage restrictions
         }
@@ -392,22 +374,6 @@
         } catch (e) {
           // Ignore storage restrictions
         }
-      }
-
-      function saveSharedDraw(giver, receiver) {
-        if (!state.sharedSavedDraws[state.seed]) {
-          state.sharedSavedDraws[state.seed] = {};
-        }
-        state.sharedSavedDraws[state.seed][giver] = receiver;
-        try {
-          localStorage.setItem(SHARED_SAVED_KEY, JSON.stringify(state.sharedSavedDraws));
-        } catch (e) {
-          // Ignore storage restrictions
-        }
-      }
-
-      function getSavedSharedDraw(giver) {
-        return state.sharedSavedDraws[state.seed] && state.sharedSavedDraws[state.seed][giver];
       }
 
       function initSeedFromUrl() {
@@ -509,7 +475,6 @@
       }
 
       function renderParticipants() {
-        participantsGrid.innerHTML = '';
         const drawnCount = Object.keys(state.localAssignments).length;
 
         if (state.mode === 'local') {
@@ -519,69 +484,6 @@
           remainingBadge.classList.add('hidden');
         }
 
-        PARTICIPANTS.forEach((name, idx) => {
-          const isLocalDone = state.mode === 'local' && Boolean(state.localAssignments[name]);
-          const isSharedSaved = state.mode === 'shared' && Boolean(getSavedSharedDraw(name));
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = `participant-btn rounded-2xl p-3.5 flex items-center justify-between gap-3 text-left ${isLocalDone ? 'drawn-done' : ''}`;
-          btn.disabled = isLocalDone;
-
-          const left = document.createElement('div');
-          left.className = 'flex items-center gap-3';
-
-          const avatar = document.createElement('span');
-          avatar.className = `w-10 h-10 rounded-xl bg-gradient-to-br ${AVATAR_COLORS[idx % AVATAR_COLORS.length]} text-white font-bold text-base inline-flex items-center justify-center shadow-md shrink-0`;
-          avatar.textContent = name.charAt(0);
-
-          const labelWrap = document.createElement('div');
-          const title = document.createElement('div');
-          title.className = 'font-semibold text-white text-base';
-          title.textContent = name;
-
-          const sub = document.createElement('div');
-          sub.className = 'text-xs text-emerald-100/60';
-          if (isLocalDone) {
-            sub.textContent = 'Artıq püşk atıb ✓';
-          } else if (isSharedSaved) {
-            sub.textContent = 'Nəticə yadda saxlanılıb ✓';
-          } else {
-            sub.textContent = 'Seçmək üçün toxun';
-          }
-
-          labelWrap.appendChild(title);
-          labelWrap.appendChild(sub);
-          left.appendChild(avatar);
-          left.appendChild(labelWrap);
-
-          const arrow = document.createElement('span');
-          arrow.className = 'text-emerald-200/60 text-sm font-medium';
-          arrow.textContent = isLocalDone ? '✓' : '→';
-
-          btn.appendChild(left);
-          btn.appendChild(arrow);
-
-          btn.addEventListener('click', () => {
-            state.selectedUser = name;
-            state.isResultHidden = false;
-
-            if (state.mode === 'shared') {
-              const savedRecipient = getSavedSharedDraw(name);
-              if (savedRecipient) {
-                showResultScreen(name, savedRecipient, false);
-                return;
-              }
-            }
-
-            selectedNameTitle.textContent = name;
-            rouletteBox.classList.add('hidden');
-            drawBtn.disabled = false;
-            backToSelectBtn.disabled = false;
-            showStep(stepDraw);
-          });
-
-          participantsGrid.appendChild(btn);
-        });
       }
 
       function startDrawAnimation() {
@@ -611,7 +513,6 @@
             if (recipient === state.selectedUser) {
               recipient = others[0];
             }
-            saveSharedDraw(state.selectedUser, recipient);
           } else {
             recipient = drawForLocalUser(state.selectedUser);
             if (recipient === state.selectedUser) {
@@ -625,10 +526,35 @@
       }
 
       // Event Listeners
+      participantForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const enteredName = participantNameInput.value.trim();
+        const selectedName = PARTICIPANTS.find(
+          (name) => name.toLocaleLowerCase('az') === enteredName.toLocaleLowerCase('az')
+        );
+
+        if (!selectedName) {
+          participantNameError.textContent = 'Bu ad iştirakçı siyahısında tapılmadı.';
+          participantNameError.classList.remove('hidden');
+          return;
+        }
+
+        participantNameError.classList.add('hidden');
+        state.selectedUser = selectedName;
+        state.isResultHidden = false;
+        selectedNameTitle.textContent = selectedName;
+        rouletteBox.classList.add('hidden');
+        drawBtn.disabled = false;
+        backToSelectBtn.disabled = false;
+        showStep(stepDraw);
+      });
+
       modeSharedBtn.addEventListener('click', () => {
         if (state.isDrawing) return;
         state.mode = 'shared';
         state.selectedUser = null;
+        participantNameInput.value = '';
+        participantNameError.classList.add('hidden');
         renderModeTabs();
         renderParticipants();
         showStep(stepSelect);
@@ -638,6 +564,8 @@
         if (state.isDrawing) return;
         state.mode = 'local';
         state.selectedUser = null;
+        participantNameInput.value = '';
+        participantNameError.classList.add('hidden');
         renderModeTabs();
         renderParticipants();
         showStep(stepSelect);
@@ -648,6 +576,7 @@
       backToSelectBtn.addEventListener('click', () => {
         if (state.isDrawing) return;
         state.selectedUser = null;
+        participantNameInput.value = '';
         showStep(stepSelect);
       });
 
@@ -666,6 +595,7 @@
 
       doneBackBtn.addEventListener('click', () => {
         state.selectedUser = null;
+        participantNameInput.value = '';
         renderParticipants();
         showStep(stepSelect);
       });
