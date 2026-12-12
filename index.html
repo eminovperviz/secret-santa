@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Secret Santa 2026 — Püşkatma</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at 20% 15%, #194231 0%, #0b2219 48%, #071610 100%);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    .snow-canvas {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.06);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+    .participant-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .participant-btn:hover:not(:disabled) {
+      transform: translateY(-2px);
+      background: rgba(255, 255, 255, 0.11);
+      border-color: rgba(251, 191, 36, 0.55);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
+    }
+    .participant-btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+    .participant-btn.drawn-done {
+      opacity: 0.55;
+      border-style: dashed;
+    }
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .float-slow {
+      animation: floatSlow 3.4s ease-in-out infinite;
+    }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.45); }
+      50% { box-shadow: 0 0 0 14px rgba(220, 38, 38, 0); }
+    }
+    .pulse-glow {
+      animation: pulseGlow 2.2s infinite;
+    }
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.92) translateY(8px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .pop-in {
+      animation: popIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+  </style>
+</head>
+<body class="text-slate-100 antialiased selection:bg-amber-400/30 selection:text-amber-100">
+  <canvas id="snowCanvas" class="snow-canvas" aria-hidden="true"></canvas>
+
+  <main class="relative z-10 max-w-xl mx-auto px-4 py-8 sm:py-12 flex flex-col min-h-screen justify-between">
+    <div>
+      <!-- Header -->
+      <header class="text-center mb-6 sm:mb-8">
+        <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-400/15 border border-amber-300/30 text-amber-200 text-xs font-semibold tracking-wide uppercase mb-4">
+          <span>🎄</span>
+          <span>Secret Santa 2026</span>
+        </div>
+        <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+          Gizli Şaxta Baba Püşkü
+        </h1>
+        <p class="mt-2 text-sm sm:text-base text-emerald-100/75 max-w-md mx-auto">
+          Öz adını seç, püşk at və kimin üçün hədiyyə alacağını öyrən. Bütün cihazlar eyni ortaq püşkə bağlıdır — heç kim özünü və ya eyni adamı seçə bilməz.
+        </p>
+      </header>
+
+      <!-- Mode Switcher -->
+      <div class="flex justify-center mb-6">
+        <div class="inline-flex p-1 rounded-xl bg-black/30 border border-white/10" role="tablist" aria-label="Püşk rejimi">
+          <button
+            id="modeSharedBtn"
+            type="button"
+            class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all"
+          >
+            Ortaq Link (Hər kəs öz telefonundan)
+          </button>
+          <button
+            id="modeLocalBtn"
+            type="button"
+            class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all"
+          >
+            Tək Cihaz (Növbə ilə)
+          </button>
+        </div>
+      </div>
+
+      <!-- Main Interactive Card -->
+      <section class="glass-card rounded-3xl p-5 sm:p-8">
+        <!-- STEP 1: Select Who You Are -->
+        <div id="stepSelect" class="pop-in">
+          <div class="flex items-center justify-between gap-2 mb-4">
+            <h2 class="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
+              <span class="w-7 h-7 rounded-full bg-red-500/20 border border-red-400/40 text-red-200 text-xs font-bold inline-flex items-center justify-center">1</span>
+              <span>Sən kimsən?</span>
+            </h2>
+            <span id="remainingBadge" class="text-xs text-emerald-200/80 bg-emerald-500/15 border border-emerald-400/25 px-2.5 py-1 rounded-full hidden"></span>
+          </div>
+
+          <p class="text-sm text-emerald-100/70 mb-5">
+            Siyahıdan öz adını seçərək davam et:
+          </p>
+
+          <div id="participantsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+
+          <div id="localResetRow" class="mt-5 pt-4 border-t border-white/10 flex items-center justify-between gap-3 hidden">
+            <span class="text-xs text-emerald-100/60">Tək cihazda püşk yenidən başlasın?</span>
+            <button
+              id="resetLocalBtn"
+              type="button"
+              class="text-xs font-semibold text-amber-300 hover:text-amber-200 underline underline-offset-4"
+            >
+              Püşkü sıfırla
+            </button>
+          </div>
+        </div>
+
+        <!-- STEP 2: Confirm & Draw -->
+        <div id="stepDraw" class="hidden text-center py-3 pop-in">
+          <div class="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-red-500 to-rose-700 flex items-center justify-center text-3xl shadow-lg shadow-red-950/50 mb-4 float-slow">
+            🎁
+          </div>
+          <p class="text-xs uppercase tracking-widest text-amber-300/90 font-semibold mb-1">Xoş gəldin</p>
+          <h2 id="selectedNameTitle" class="text-2xl sm:text-3xl font-extrabold text-white mb-2"></h2>
+          <p class="text-sm text-emerald-100/75 max-w-sm mx-auto mb-6">
+            Hazırsansa, düyməyə bas və kimin Şaxta Babası olacağını öyrən. Nəticə bu cihazda yadda saxlanılacaq.
+          </p>
+
+          <!-- Spinning / Shuffling Display -->
+          <div id="rouletteBox" class="hidden mb-6 py-4 px-5 rounded-2xl bg-black/35 border border-amber-400/35">
+            <p class="text-xs text-amber-200/80 uppercase tracking-wider mb-1">Püşk atılır...</p>
+            <div id="rouletteName" class="text-2xl font-extrabold text-amber-300 tracking-wide"></div>
+          </div>
+
+          <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <button
+              id="drawBtn"
+              type="button"
+              class="w-full sm:w-auto px-8 py-3.5 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-bold text-base shadow-xl shadow-red-950/50 transition-all pulse-glow inline-flex items-center justify-center gap-2"
+            >
+              <span>🎲 Püşk at!</span>
+            </button>
+            <button
+              id="backToSelectBtn"
+              type="button"
+              class="w-full sm:w-auto px-5 py-3.5 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/15 text-emerald-100 text-sm font-medium transition-all"
+            >
+              Adımı dəyiş
+            </button>
+          </div>
+        </div>
+
+        <!-- STEP 3: Result Reveal -->
+        <div id="stepResult" class="hidden text-center py-3 pop-in">
+          <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-xs font-semibold mb-4">
+            <span>✨ Püşk tamamlandı və yadda saxlanıldı</span>
+          </div>
+
+          <p class="text-sm text-emerald-100/75 mb-2">
+            <span id="giverNameEcho" class="font-semibold text-white"></span>, sənin hədiyyə alacağın şəxs:
+          </p>
+
+          <div id="resultCardBox" class="my-4 py-7 px-6 rounded-2xl bg-gradient-to-br from-amber-400/20 via-red-500/15 to-emerald-500/15 border border-amber-300/40 shadow-inner">
+            <div id="revealedName" class="text-3xl sm:text-4xl font-extrabold text-amber-200 tracking-tight"></div>
+            <p id="hiddenHint" class="hidden text-sm text-emerald-100/65 italic">Nəticə gizlədildi. Görmək üçün aşağıdakı düyməyə bas.</p>
+          </div>
+
+          <p class="text-xs text-emerald-100/65 max-w-sm mx-auto mb-6">
+            🤫 Bu adı gizli saxla! Səhifəni yeniləsən belə, nəticən burada yadda saxlanılacaq.
+          </p>
+
+          <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <button
+              id="toggleHideBtn"
+              type="button"
+              class="w-full sm:w-auto px-5 py-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-sm font-semibold transition-all"
+            >
+              👁️ Nəticəni gizlət
+            </button>
+            <button
+              id="doneBackBtn"
+              type="button"
+              class="w-full sm:w-auto px-5 py-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-emerald-100 text-sm font-semibold transition-all"
+            >
+              Əsas səhifəyə qayıt
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Footer / Group Seed Controls -->
+    <footer class="mt-8 text-center space-y-3">
+      <div id="sharedSeedBar" class="glass-card rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-left">
+        <div>
+          <p class="text-xs font-semibold text-emerald-100">Ortaq Püşk Kodu: <span id="seedLabel" class="text-amber-300 font-mono"></span></p>
+          <p class="text-[11px] text-emerald-100/60">Eyni linki açan hər kəs ortaq püşk cədvəli ilə fərqli birinə düşür.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button
+            id="newSeedBtn"
+            type="button"
+            class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-medium text-white transition-all"
+          >
+            Yeni püşk yarat
+          </button>
+          <button
+            id="copyLinkBtn"
+            type="button"
+            class="px-3 py-1.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/35 text-xs font-semibold text-amber-200 transition-all"
+          >
+            Linki kopyala
+          </button>
+        </div>
+      </div>
+
+      <div id="toastMsg" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-emerald-950/95 border border-emerald-400/40 text-emerald-100 text-xs sm:text-sm font-medium shadow-2xl"></div>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      const PARTICIPANTS = [
+        'Pərviz',
+        'Pərvanə',
+        'İman',
+        'Bəhruz',
+        'Nərmin',
+        'Ayşən',
+        'Pəri'
+      ];
+
+      const AVATAR_COLORS = [
+        'from-rose-500 to-red-600',
+        'from-amber-500 to-orange-600',
+        'from-emerald-500 to-teal-600',
+        'from-sky-500 to-blue-600',
+        'from-violet-500 to-purple-600',
+        'from-pink-500 to-rose-600',
+        'from-teal-500 to-cyan-600'
+      ];
+
+      const LOCAL_STORAGE_KEY = 'secret_santa_2026_local_state_v1';
+      const SHARED_SAVED_KEY = 'secret_santa_2026_shared_saved_v1';
+      const DEFAULT_SEED = 'santa-2026-baku';
+
+      let state = {
+        mode: 'shared', // 'shared' | 'local'
+        seed: DEFAULT_SEED,
+        selectedUser: null,
+        isDrawing: false,
+        isResultHidden: false,
+        localAssignments: {}, // giver -> receiver (only for 'local' mode)
+        sharedSavedDraws: {}  // seed -> { giver: receiver } saved on this device
+      };
+
+      // DOM elements
+      const modeSharedBtn = document.getElementById('modeSharedBtn');
+      const modeLocalBtn = document.getElementById('modeLocalBtn');
+      const stepSelect = document.getElementById('stepSelect');
+      const stepDraw = document.getElementById('stepDraw');
+      const stepResult = document.getElementById('stepResult');
+      const participantsGrid = document.getElementById('participantsGrid');
+      const remainingBadge = document.getElementById('remainingBadge');
+      const localResetRow = document.getElementById('localResetRow');
+      const resetLocalBtn = document.getElementById('resetLocalBtn');
+
+      const selectedNameTitle = document.getElementById('selectedNameTitle');
+      const rouletteBox = document.getElementById('rouletteBox');
+      const rouletteName = document.getElementById('rouletteName');
+      const drawBtn = document.getElementById('drawBtn');
+      const backToSelectBtn = document.getElementById('backToSelectBtn');
+
+      const giverNameEcho = document.getElementById('giverNameEcho');
+      const revealedName = document.getElementById('revealedName');
+      const hiddenHint = document.getElementById('hiddenHint');
+      const toggleHideBtn = document.getElementById('toggleHideBtn');
+      const doneBackBtn = document.getElementById('doneBackBtn');
+
+      const sharedSeedBar = document.getElementById('sharedSeedBar');
+      const seedLabel = document.getElementById('seedLabel');
+      const newSeedBtn = document.getElementById('newSeedBtn');
+      const copyLinkBtn = document.getElementById('copyLinkBtn');
+      const toastMsg = document.getElementById('toastMsg');
+
+      let toastTimer = null;
+      let rouletteTimer = null;
+
+      function showToast(text) {
+        toastMsg.textContent = text;
+        toastMsg.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastMsg.classList.add('hidden');
+        }, 2600);
+      }
+
+      // Hash string to 32-bit integer
+      function hashString(str) {
+        let h = 2166136261 >>> 0;
+        for (let i = 0; i < str.length; i++) {
+          h ^= str.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        return h >>> 0;
+      }
+
+      // Deterministic PRNG (Mulberry32)
+      function mulberry32(a) {
+        return function () {
+          let t = (a += 0x6D2B79F5);
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      // Sattolo's algorithm: mathematically guarantees a single-cycle derangement
+      // (every item moves, so mapping[i] !== items[i] for ALL i)
+      function generateDerangement(items, randFn) {
+        const arr = items.slice();
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(randFn() * i); // 0 <= j < i (strictly < i)
+          const tmp = arr[i];
+          arr[i] = arr[j];
+          arr[j] = tmp;
+        }
+        const map = {};
+        for (let i = 0; i < items.length; i++) {
+          map[items[i]] = arr[i];
+        }
+        return map;
+      }
+
+      function getSharedAssignments() {
+        const rand = mulberry32(hashString(state.seed));
+        return generateDerangement(PARTICIPANTS, rand);
+      }
+
+      function loadLocalState() {
+        try {
+          const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') {
+              state.localAssignments = parsed;
+            }
+          }
+          const savedSharedRaw = localStorage.getItem(SHARED_SAVED_KEY);
+          if (savedSharedRaw) {
+            const parsedShared = JSON.parse(savedSharedRaw);
+            if (parsedShared && typeof parsedShared === 'object') {
+              state.sharedSavedDraws = parsedShared;
+            }
+          }
+        } catch (e) {
+          // Ignore storage restrictions
+        }
+      }
+
+      function saveLocalState() {
+        try {
+          localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(state.localAssignments));
+        } catch (e) {
+          // Ignore storage restrictions
+        }
+      }
+
+      function saveSharedDraw(giver, receiver) {
+        if (!state.sharedSavedDraws[state.seed]) {
+          state.sharedSavedDraws[state.seed] = {};
+        }
+        state.sharedSavedDraws[state.seed][giver] = receiver;
+        try {
+          localStorage.setItem(SHARED_SAVED_KEY, JSON.stringify(state.sharedSavedDraws));
+        } catch (e) {
+          // Ignore storage restrictions
+        }
+      }
+
+      function getSavedSharedDraw(giver) {
+        return state.sharedSavedDraws[state.seed] && state.sharedSavedDraws[state.seed][giver];
+      }
+
+      function initSeedFromUrl() {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const urlSeed = params.get('seed');
+          if (urlSeed && urlSeed.trim().length > 0) {
+            state.seed = urlSeed.trim();
+            return;
+          }
+          if (window.location.hash && window.location.hash.startsWith('#seed=')) {
+            const hSeed = decodeURIComponent(window.location.hash.slice(6)).trim();
+            if (hSeed.length > 0) {
+              state.seed = hSeed;
+            }
+          }
+        } catch (e) {
+          // Fallback to default seed
+        }
+      }
+
+      function drawForLocalUser(giver) {
+        if (state.localAssignments[giver]) {
+          return state.localAssignments[giver];
+        }
+        const alreadyTaken = new Set(Object.values(state.localAssignments));
+        const remainingGivers = PARTICIPANTS.filter(
+          (p) => p !== giver && !state.localAssignments[p]
+        );
+        let candidates = PARTICIPANTS.filter(
+          (p) => p !== giver && !alreadyTaken.has(p)
+        );
+
+        // Prevent dead-end where the last remaining giver would be forced to draw themselves
+        if (remainingGivers.length === 1) {
+          const lastGiver = remainingGivers[0];
+          if (!alreadyTaken.has(lastGiver) && candidates.includes(lastGiver) && candidates.length > 1) {
+            candidates = [lastGiver];
+          }
+        }
+
+        if (candidates.length === 0) {
+          const fresh = generateDerangement(PARTICIPANTS, Math.random);
+          state.localAssignments[giver] = fresh[giver];
+          saveLocalState();
+          return fresh[giver];
+        }
+
+        const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+        state.localAssignments[giver] = chosen;
+        saveLocalState();
+        return chosen;
+      }
+
+      function fireConfetti() {
+        if (typeof confetti === 'function') {
+          confetti({
+            particleCount: 85,
+            spread: 70,
+            origin: { y: 0.6 },
+            colors: ['#ef4444', '#fbbf24', '#10b981', '#ffffff']
+          });
+        }
+      }
+
+      function showStep(step) {
+        stepSelect.classList.add('hidden');
+        stepDraw.classList.add('hidden');
+        stepResult.classList.add('hidden');
+        step.classList.remove('hidden');
+      }
+
+      function showResultScreen(giver, recipient, withConfetti) {
+        giverNameEcho.textContent = giver;
+        revealedName.textContent = recipient;
+        revealedName.classList.remove('hidden');
+        hiddenHint.classList.add('hidden');
+        toggleHideBtn.textContent = '👁️ Nəticəni gizlət';
+        state.isResultHidden = false;
+        showStep(stepResult);
+        if (withConfetti) fireConfetti();
+      }
+
+      function renderModeTabs() {
+        const activeCls = 'bg-red-600 text-white shadow-md';
+        const inactiveCls = 'text-emerald-100/70 hover:text-white';
+        if (state.mode === 'shared') {
+          modeSharedBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all ' + activeCls;
+          modeLocalBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all ' + inactiveCls;
+          sharedSeedBar.classList.remove('hidden');
+          localResetRow.classList.add('hidden');
+        } else {
+          modeSharedBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all ' + inactiveCls;
+          modeLocalBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all ' + activeCls;
+          sharedSeedBar.classList.add('hidden');
+          localResetRow.classList.remove('hidden');
+        }
+        seedLabel.textContent = state.seed;
+      }
+
+      function renderParticipants() {
+        participantsGrid.innerHTML = '';
+        const drawnCount = Object.keys(state.localAssignments).length;
+
+        if (state.mode === 'local') {
+          remainingBadge.textContent = `${drawnCount} / ${PARTICIPANTS.length} nəfər çəkib`;
+          remainingBadge.classList.remove('hidden');
+        } else {
+          remainingBadge.classList.add('hidden');
+        }
+
+        PARTICIPANTS.forEach((name, idx) => {
+          const isLocalDone = state.mode === 'local' && Boolean(state.localAssignments[name]);
+          const isSharedSaved = state.mode === 'shared' && Boolean(getSavedSharedDraw(name));
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `participant-btn rounded-2xl p-3.5 flex items-center justify-between gap-3 text-left ${isLocalDone ? 'drawn-done' : ''}`;
+          btn.disabled = isLocalDone;
+
+          const left = document.createElement('div');
+          left.className = 'flex items-center gap-3';
+
+          const avatar = document.createElement('span');
+          avatar.className = `w-10 h-10 rounded-xl bg-gradient-to-br ${AVATAR_COLORS[idx % AVATAR_COLORS.length]} text-white font-bold text-base inline-flex items-center justify-center shadow-md shrink-0`;
+          avatar.textContent = name.charAt(0);
+
+          const labelWrap = document.createElement('div');
+          const title = document.createElement('div');
+          title.className = 'font-semibold text-white text-base';
+          title.textContent = name;
+
+          const sub = document.createElement('div');
+          sub.className = 'text-xs text-emerald-100/60';
+          if (isLocalDone) {
+            sub.textContent = 'Artıq püşk atıb ✓';
+          } else if (isSharedSaved) {
+            sub.textContent = 'Nəticə yadda saxlanılıb ✓';
+          } else {
+            sub.textContent = 'Seçmək üçün toxun';
+          }
+
+          labelWrap.appendChild(title);
+          labelWrap.appendChild(sub);
+          left.appendChild(avatar);
+          left.appendChild(labelWrap);
+
+          const arrow = document.createElement('span');
+          arrow.className = 'text-emerald-200/60 text-sm font-medium';
+          arrow.textContent = isLocalDone ? '✓' : '→';
+
+          btn.appendChild(left);
+          btn.appendChild(arrow);
+
+          btn.addEventListener('click', () => {
+            state.selectedUser = name;
+            state.isResultHidden = false;
+
+            if (state.mode === 'shared') {
+              const savedRecipient = getSavedSharedDraw(name);
+              if (savedRecipient) {
+                showResultScreen(name, savedRecipient, false);
+                return;
+              }
+            }
+
+            selectedNameTitle.textContent = name;
+            rouletteBox.classList.add('hidden');
+            drawBtn.disabled = false;
+            backToSelectBtn.disabled = false;
+            showStep(stepDraw);
+          });
+
+          participantsGrid.appendChild(btn);
+        });
+      }
+
+      function startDrawAnimation() {
+        if (state.isDrawing || !state.selectedUser) return;
+        state.isDrawing = true;
+        drawBtn.disabled = true;
+        backToSelectBtn.disabled = true;
+        rouletteBox.classList.remove('hidden');
+
+        const others = PARTICIPANTS.filter((p) => p !== state.selectedUser);
+        let tick = 0;
+
+        clearInterval(rouletteTimer);
+        rouletteTimer = setInterval(() => {
+          rouletteName.textContent = others[tick % others.length];
+          tick++;
+        }, 75);
+
+        setTimeout(() => {
+          clearInterval(rouletteTimer);
+          state.isDrawing = false;
+
+          let recipient;
+          if (state.mode === 'shared') {
+            const map = getSharedAssignments();
+            recipient = map[state.selectedUser];
+            if (recipient === state.selectedUser) {
+              recipient = others[0];
+            }
+            saveSharedDraw(state.selectedUser, recipient);
+          } else {
+            recipient = drawForLocalUser(state.selectedUser);
+            if (recipient === state.selectedUser) {
+              recipient = others[0];
+            }
+          }
+
+          renderParticipants();
+          showResultScreen(state.selectedUser, recipient, true);
+        }, 1350);
+      }
+
+      // Event Listeners
+      modeSharedBtn.addEventListener('click', () => {
+        if (state.isDrawing) return;
+        state.mode = 'shared';
+        state.selectedUser = null;
+        renderModeTabs();
+        renderParticipants();
+        showStep(stepSelect);
+      });
+
+      modeLocalBtn.addEventListener('click', () => {
+        if (state.isDrawing) return;
+        state.mode = 'local';
+        state.selectedUser = null;
+        renderModeTabs();
+        renderParticipants();
+        showStep(stepSelect);
+      });
+
+      drawBtn.addEventListener('click', startDrawAnimation);
+
+      backToSelectBtn.addEventListener('click', () => {
+        if (state.isDrawing) return;
+        state.selectedUser = null;
+        showStep(stepSelect);
+      });
+
+      toggleHideBtn.addEventListener('click', () => {
+        state.isResultHidden = !state.isResultHidden;
+        if (state.isResultHidden) {
+          revealedName.classList.add('hidden');
+          hiddenHint.classList.remove('hidden');
+          toggleHideBtn.textContent = '👁️ Nəticəni göstər';
+        } else {
+          revealedName.classList.remove('hidden');
+          hiddenHint.classList.add('hidden');
+          toggleHideBtn.textContent = '👁️ Nəticəni gizlət';
+        }
+      });
+
+      doneBackBtn.addEventListener('click', () => {
+        state.selectedUser = null;
+        renderParticipants();
+        showStep(stepSelect);
+      });
+
+      resetLocalBtn.addEventListener('click', () => {
+        state.localAssignments = {};
+        saveLocalState();
+        renderParticipants();
+        showToast('Tək cihaz püşkü sıfırlandı!');
+      });
+
+      newSeedBtn.addEventListener('click', () => {
+        const randomCode = 'santa-' + Math.random().toString(36).slice(2, 7);
+        state.seed = randomCode;
+        try {
+          window.history.replaceState(null, '', '#seed=' + encodeURIComponent(randomCode));
+        } catch (e) {}
+        renderModeTabs();
+        renderParticipants();
+        showToast('Yeni ortaq püşk kodu yaradıldı: ' + randomCode);
+      });
+
+      copyLinkBtn.addEventListener('click', async () => {
+        const shareUrl = window.location.href.split('#')[0] + '#seed=' + encodeURIComponent(state.seed);
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(shareUrl);
+            showToast('Link kopyalandı!');
+            return;
+          }
+        } catch (e) {}
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = shareUrl;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          showToast('Link kopyalandı!');
+        } catch (e) {
+          showToast('Kopyalamaq mümkün olmadı.');
+        }
+      });
+
+      // Lightweight Snowfall Background
+      function initSnow() {
+        const canvas = document.getElementById('snowCanvas');
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        let width = (canvas.width = window.innerWidth);
+        let height = (canvas.height = window.innerHeight);
+
+        const flakes = Array.from({ length: 42 }, () => ({
+          x: Math.random() * width,
+          y: Math.random() * height,
+          r: Math.random() * 2.2 + 0.8,
+          d: Math.random() * 0.6 + 0.3,
+          vx: (Math.random() - 0.5) * 0.35
+        }));
+
+        window.addEventListener('resize', () => {
+          width = canvas.width = window.innerWidth;
+          height = canvas.height = window.innerHeight;
+        });
+
+        function drawSnow() {
+          ctx.clearRect(0, 0, width, height);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+          ctx.beginPath();
+          for (let i = 0; i < flakes.length; i++) {
+            const f = flakes[i];
+            ctx.moveTo(f.x, f.y);
+            ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          }
+          ctx.fill();
+
+          for (let i = 0; i < flakes.length; i++) {
+            const f = flakes[i];
+            f.y += f.d;
+            f.x += f.vx;
+            if (f.y > height) {
+              f.y = -4;
+              f.x = Math.random() * width;
+            }
+            if (f.x > width) f.x = 0;
+            if (f.x < 0) f.x = width;
+          }
+          requestAnimationFrame(drawSnow);
+        }
+
+        requestAnimationFrame(drawSnow);
+      }
+
+      // Initialize
+      initSeedFromUrl();
+      loadLocalState();
+      renderModeTabs();
+      renderParticipants();
+      initSnow();
+    })();
+  </script>
+</body>
+</html>
